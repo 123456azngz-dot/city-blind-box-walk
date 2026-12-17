@@ -1,74 +1,159 @@
-# 🎁 City Blind-Box Walk · 城市盲盒漫步
+# City Blind-Box Walk
 
-**Tell it your mood. AI + real weather design your walk — with blind-box surprises hidden along the way.**
+**A blind box for your city.** Pick how you feel, and an AI turns real nearby places into a short walkable blind-box route — five real stops, five boxes to open on the way, and a reason to step outside.
 
-Built for **SLAY HACKS 2026** by a first-time hackathon hacker (18, freshman, phone-only, no laptop yet).
+- **Live demo:** https://123456azngz-dot.github.io/city-blind-box-walk/
+- **GitHub repo:** https://github.com/123456azngz-dot/city-blind-box-walk
+
+Built by a solo first-time hackathon participant for **SLAY HACKS 2026**.
+
+---
 
 ## The problem
 
-Everyone knows a walk fixes a bad mood — but "just go for a walk" is boring advice, so nobody goes. Walking apps track steps; they don't give you a reason to step outside *right now*, in *this* mood, under *this* sky.
+During finals week, students are tired, mildly stressed and stuck indoors. They want to go outside for a bit, but choosing *where* to go is one more decision on an already full cognitive plate. Generic "places near you" lists are another chore.
 
-## The solution
+**City Blind-Box Walk gives you a reason to go out, not another list to scroll.** You tell it your mood; it picks five **real** nearby places, builds a **real** walking route between them, and hides a tiny optional mission in each stop. Each stop is a blind box with a rarity (Common 60% / Rare 27% / Epic 10% / Legendary 3%). Walking the loop, opening boxes and seeing your mood before and after turns a vague "I should get some air" into a small, finishable adventure.
 
-City Blind-Box Walk turns a walk into a tiny adventure:
+It is a general product, but the first wedge is deliberately narrow: **university students in finals week**.
 
-1. **Pick your mood** — bored, stressed, lonely, heartbroken, overthinking… or describe it yourself.
-2. **Real weather, real place** — the app fetches live weather for your location (geolocation or city picker) via the Open-Meteo API.
-3. **AI dreams a route** — a 30/45/60-minute themed walk with **5 blind-box stops**, drawn as a glowing animated route map. Each locked box teases you with a riddle hint; shake it open to reveal its **rarity** — Common 普通 60% · Rare 稀有 27% · Epic 史诗 10% · Legendary 传说 3% — and a mission adapted to mood and weather. Rain boosts Epic+ luck ×1.5, golden hour doubles Legendary odds, and a pity system guarantees never an all-Common walk.
-4. **Play the walk** — combo multiplier (up to ×2.5) for consecutive completions, 2 **Lucky Dice** to reroll or swap missions (Legendary boxes refuse: "too rare to reroll"), a **secret 6th box** that can appear after your 3rd stop, XP, 9 unlockable badges, and a persistent Explorer Level.
-5. **Collect the walk** — an end-of-walk **recap story** (rarity tally, best box, combo peak, XP, badges, daily-contract progress), a photo wall, then a downloadable/shareable **souvenir card in 3 skins** (✨ Luminous / 💌 Postcard / 🧾 Receipt) with tilt-and-gloss parallax and Web Share API support.
+## What it does
 
-**New in v3** (helper-team round 2, polish over feature count):
+1. **Mood + time + weather** — choose one of 8 moods, a walk length, and use your location or a preset city; current weather comes live from Open-Meteo.
+2. **Optional before/after check-in** — a 1–10 "how do you feel?" slider before you go and after you return. Local only, skippable, framed as self-reflection, not diagnosis.
+3. **Real nearby places** — fetches verified nearby places around you from Wikipedia geosearch (English + Chinese) and bounded Nominatim category searches (cafés, parks, libraries, bookshops, landmarks, museums, restaurants, markets, supermarkets), then filters administrative boundaries, dedupes and selects up to 10 diverse candidates within ~3.3 km.
+4. **AI route writer** — the AI receives only the place *names, types and distances* (never raw coordinates), chooses 5 distinct candidates and writes a theme, intro and one safe, optional mission per stop in the app's language. Its reply is validated against the real candidate list.
+5. **Time-budget repair** — if the AI's picks would take too long to walk, the app swaps in closer candidates and tells you how many were swapped.
+6. **Real walking route** — a genuine foot route is computed with OSRM (foot profile), including total distance and walking time, and drawn on a real OpenStreetMap map with 5 numbered pins. Total walk + mission time is shown honestly.
+7. **The blind-box loop** — open each box for a rarity reveal and mission, complete missions to build combos, earn XP, find secret boxes, reroll with dice and a pity rule; finish for a recap and a collectible souvenir card (three skins).
+8. **Recap + evidence** — a local recap with before → after mood, mission time, real route distance and boxes opened. One click exports your local data as JSON.
+9. **Honesty everywhere** — every route is labelled by how it was produced:
+   - **AI-picked real walk** — real places + AI missions + real foot route
+   - **Real route · local missions** — real places + real foot route, local mission engine (AI unavailable, with the reason shown)
+   - **Offline · illustrative only** — no verified places/route could be loaded; a clearly labelled schematic is shown, never a fake "real" map
+   - **DEMO** — the built-in 60-second scripted demo, always labelled as a demo
+10. **English + Chinese**, no account, no login, works as a single HTML file.
 
-- **▶ 60s Judge Demo Mode** — a prominent home button runs a scripted, deterministic sample walk (fixed mood/city/weather, clearly labelled "Demo · sample data · no network", instant load, guaranteed Epic + secret box) with guided captions stepping mood → route map → open box → combo → secret → souvenir. Skippable/exitable anytime; demo XP is never saved.
-- **First-run onboarding** — dismissible 3-step overlay ("Pick mood → Open 5 blind boxes → Collect your card") with Demo/Start buttons, shown once.
-- **Visible systems HUD** — sticky strip during the walk: luck modifier %, combo multiplier, pity segments (3 Commons in a row guarantees the next box is Rare+), streak bonus; plus a 9-slot badge strip with locked silhouettes and a collection album (rarity counts, completion %, duplicate shards) on the home screen.
-- **Daily Contract + streak** — 3 date-seeded objectives every day (same for everyone, deterministic from the date), progress in localStorage, streak counter granting +1% luck/day (cap +7%, really applied to Rare+ odds), +50 XP for completing all three.
-- **Combo decay bar** — finish the next stop within 6 minutes to escalate the combo; the bar drains in real time, 10 idle minutes resets it (accelerated timers in demo).
-- **Map polish** — route draw-in animation, pulsing blurred glow path, breathing current stop, faint unlabelled secret 6th node hinted from the start, landmark icons, per-stop walking minutes, walker marker gliding along the path.
-- **Micro-polish** — spring easings, screen transitions, achievement-toast ceremony with XP count-up, safe-area insets, 44px touch targets, `prefers-reduced-motion` support.
+## How it works
 
-The whole experience is bilingual with a full **EN/中文 toggle**, mobile-first, and alive: **weather-reactive particles** (real rain/snow/sun motes from live weather), **mood-reactive colour themes** that repaint the sky, an opening ceremony (shake → glow burst → rarity stamp → confetti), optional **procedural ambient sound** (Web Audio, no audio files), haptics, and a one-tap **Surprise Me** mode.
-
-## AI implementation
-
-- **Route generation**: the app sends mood + place + time of day + live weather to a free, no-key LLM endpoint (**Pollinations**, `text.pollinations.ai`, models `openai`, then `mistral` on failure, 12 s timeout each; a labelled <24 h cached AI route is tried before the offline engine) and asks for strict JSON: theme, intro, 5 stops with blind-box tasks adapted to mood and weather (rainy tasks differ from sunny ones).
-- **Honest fallback**: free anonymous AI endpoints are rate-limited (Pollinations allows roughly 1 reply / 45 s per network) and occasionally fail. So the app ships a rich **offline route engine** — mood-keyed themes and 25+ hand-written missions, filtered by weather (rain/cold variants) — that takes over seamlessly if the AI call fails or times out. The UI labels which engine produced your route (`🤖 Route dreamed by AI` vs `🌿 Offline route engine`). No fake AI, no embedded API keys. A **“How the route was made”** panel shows the model, latency, fallback reason, the exact prompt and the raw model reply; the luck panel shows the actual current rarity odds.
-- **Weather**: Open-Meteo forecast API (free, no key), WMO weather codes mapped to icons/labels.
-- **Souvenir card**: pure Canvas 2D rendering at 1080×1350, embedding your walk photos.
-
-## How to run
-
-It's a single self-contained file — no build step, no dependencies:
-
-```bash
-# option A: just open it
-open index.html
-
-# option B: serve it (recommended for geolocation)
-python3 -m http.server 8000
-# then visit http://localhost:8000
+```
+Mood, time, weather, city
+        │
+        ▼
+Wikipedia geosearch (en + zh) + bounded Nominatim category searches (≤1 req/s, cached 30 min)
+        │  filter, dedupe, kind round-robin → up to 10 verified places
+        ▼
+AI (BYOK → shared proxy → Pollinations → local mission engine)
+        │  receives names/types/distances only; strict JSON; exactly 5 unique candidate ids
+        ▼
+OSRM foot route + table (best 5-stop order, time-budget repair)
+        ▼
+Leaflet + OpenStreetMap tiles · 5 pins · 5 blind boxes
+        ▼
+Walk → open boxes → missions → finish → recap + before/after check-in + souvenir card
 ```
 
-Works on any modern phone or desktop browser. Geolocation and camera need HTTPS or localhost; everything else works from a plain file.
+### Real-route pipeline
 
-## Tech
+| Step | Source | Notes |
+| --- | --- | --- |
+| Nearby places | Wikipedia geosearch API (en + zh), Nominatim Search API | Bounded viewbox around the city; Nominatim requests are spaced ≥1.1 s and cached in localStorage for 30 min. Administrative entries (subdistricts, districts, etc.) are filtered out. |
+| Walking route | OSRM **foot** profile via routing.openstreetmap.de | The public demo OSRM server (router.project-osrm.org) was measured to return a *car* profile for /foot, so it is deliberately not used. |
+| Best order | OSRM table API on the foot profile | Tries ordered 5-stop combinations to keep walking time realistic. |
+| Map | Leaflet 1.9.4 (inlined) + OpenStreetMap tiles | Tiles load at runtime; there is no offline tile pack. |
+| Weather | Open-Meteo | Current temperature, feels-like, wind, condition; no key. |
+| Overpass | **Not used** | Public Overpass instances were unreliable during development (502/406/runtime errors). |
 
-- Vanilla HTML/CSS/JS in one file (~133 KB) — deliberately framework-free so a beginner can read every line
-- Animated SVG route map with glowing completed path, rarity-coloured node halos, walker marker
-- Canvas particle systems: weather (rain/snow/sun/stars) + confetti; CSS 3D flip + shake/burst/stamp opening ceremony
-- Web Audio procedural ambient pad + chimes; Vibration API haptics; localStorage XP/badges/history
-- Open-Meteo API · Pollinations LLM API · Geolocation API · Canvas API · FileReader for photos
+If places or the foot route cannot be fetched, the app falls back to the clearly labelled *illustrative* mode — it never draws a fake route and calls it real.
 
-## The beginner story
+### AI implementation
 
-I'm 18, a freshman petroleum-engineering student in Jingzhou, China. I don't own a laptop yet — I built this on my phone with AI coding assistants, directing and cross-checking multiple models, and testing on the device in my pocket. This is my first hackathon. I chose a project I genuinely wanted to use during finals week: when my head is full of calculus, I want the city to hand me five small reasons to go outside.
+**What the AI does:** selects 5 of the up-to-10 verified candidate places, orders them into a walk, and writes a theme, an intro and a short hint + mission for each stop. The prompt gives the AI the mood, time of day, weather, target duration and the candidate table (id, name, type, distance). **No raw coordinates are sent.** Candidate names are explicitly marked as untrusted data, and missions are required to be safe, kind, optional, free, and possible from outside a closed venue.
 
-**AI tools disclosure**: this project was built with AI assistance (Muse as the main pair-programmer; GLM and DeepSeek models via OpenCode for brainstorming and cross-checking). The idea, product decisions, taste, and final calls are mine; the AI helped write and debug the code. The app itself also uses AI at runtime as described above.
+**Provider order (first success wins, each with a timeout):**
 
-## What's next
+1. **BYOK** — the user's own OpenAI-compatible endpoint, model and key. Stored only in that browser's localStorage; the key field is a password input and is never rendered back.
+2. **Shared proxy** — a small Cloudflare Worker (worker/) that keeps a server-side key and exposes a CORS-enabled endpoint. This is what lets a global visitor use real AI without a key. The key lives only in Worker secrets.
+3. **Pollinations** — free public endpoint, tried with POST and then GET. Anonymous rate limits and inconsistent availability make it a fallback, not the primary path.
+4. **Local mission engine** — deterministic, non-AI mission writer using the same real places and real route. The UI labels this clearly and shows why the AI call failed (e.g. HTTP 429/402, timeout, CORS).
 
-- Real map routing (turn the 5 stops into an actual loop on a map)
-- Collectible city tokens and a souvenir-card gallery (streaks shipped in v3 as the Daily Contract)
-- Friends mode: same mood, same city, compare blind boxes
-- More languages and mood-aware music suggestions
+**Validation and safety rails:**
+
+- AI output must be strict JSON (code fences stripped); anything else is rejected.
+- Every stop must resolve to a **distinct real candidate id**; fewer than 5 valid picks rejects the reply.
+- Lengths clamped; minutes clamped to 4–20; task text capped.
+- AI answers are cached for 24 h, keyed by language + mood + minutes + rounded location + the exact candidate list, so identical inputs don't re-bill or re-hit rate limits. Only the latest 10 entries are kept.
+- If the AI's picks are far apart, the app repairs the selection with closer real candidates (up to 4 swaps) and discloses it.
+- If AI fails, the "AI unavailable" state is shown with the actual error and provider attempts. The app never claims AI wrote something it didn't.
+- **Transparency panel** in the app shows: live/cached/fallback status, model, provider, latency, fallback reason, verified candidates considered, exact prompt, raw model reply and local-vs-AI mission origin.
+
+### Responsible AI & privacy
+
+- **Not therapy.** The app is a gentle nudge to go outside; it does not diagnose, treat or replace professional mental-health support. The safety panel points people in crisis to local emergency services or a local crisis line.
+- **Walk safely.** Look up from the phone, obey traffic rules, be careful at night or in unfamiliar places, tell someone where you're going. Missions never require trespassing, spending money, or approaching strangers.
+- **Privacy.** No accounts, no analytics, no tracking, no ads. Location stays in the browser; localStorage holds language, diary/recap data, check-ins, BYOK settings and caches. Coordinates are sent only to the place/route services needed to compute the walk (Wikipedia, Nominatim, OSRM, Open-Meteo); the AI sees place names/types/distances only. BYOK keys never leave the browser except to the provider the user configured.
+- **Honest game mechanics.** Probabilities are shown (60/27/10/3), the pity rule is disclosed, and there is no real money, no purchases and no gambling for value.
+- **Attribution.** OpenStreetMap © OpenStreetMap contributors (ODbL), Nominatim, Wikipedia/Wikidata (CC BY-SA), OSRM, Open-Meteo, Leaflet (BSD-2-Clause), Pollinations, and the model served by the shared proxy.
+
+## Evidence & limitations
+
+**What is verified today**
+
+- The full flow was tested end-to-end in a scripted DOM browser environment: candidate fetch, AI path (mocked OpenAI-compatible provider), local mission engine path, route/table selection, map layer creation, opening and completing 5 boxes, secret box, finish, before/after check-in save, JSON export, demo mode, Chinese/English, BYOK save/clear. Both AI and fallback paths completed with zero uncaught errors.
+- Real data checks (Jingzhou, China, default location 30.3503, 112.19): 10 verified nearby places found; the best 5-stop loop measured **~4.2 km / ~55 min walking**; missions add ~20 min. Because real places in this area are spread out, the app explicitly shows the actual walking time and warns when it exceeds the chosen budget instead of hiding it.
+- Real data checks (Wuhan, London) also returned ≥10 candidates through the same pipeline.
+
+**What is NOT verified yet**
+
+- **External user testing:** none yet. No claims are made about demand, retention or wellbeing effects. A first self-walk by the author (n=1, a member of the target audience) is the minimum evidence for this submission; results are reported exactly as measured in the Devpost write-up and updated here.
+- **Visual QA on a physical phone/map tiles:** the map was validated structurally (5 markers, route path, tiles requested) but final visual checks must be done on a real phone browser before submission.
+- **AI availability:** the free Pollinations endpoint rate-limits aggressively and may be unavailable; the shared proxy is the intended global path. When both fail, the local mission engine produces a fully usable real-place/real-route walk.
+- **Sparse areas:** in places with few mapped POIs within 3.3 km, the app may report "not enough verified places" and fall back to the labelled illustrative mode rather than inventing places.
+- **Real-time data quirks:** place opening hours are not checked; missions are written to be doable from outside a closed venue. Nominatim's public policy limits requests to ~1/second; the app respects it, so generating a route takes several seconds.
+- **No formal accessibility audit.** Keyboard-focusable controls and reduced-motion support exist in the base app; a proper audit is future work.
+
+## Tech stack
+
+- Single-file HTML/CSS/vanilla JS app (no build step to run; no framework, no bundler, no account backend).
+- Leaflet 1.9.4 inlined (BSD-2-Clause); map tiles from OpenStreetMap.
+- Wikipedia geosearch, Nominatim, OSRM foot/table, Open-Meteo.
+- AI: OpenAI-compatible Chat Completions (BYOK or Cloudflare Worker proxy); Pollinations fallback; local mission engine fallback.
+- Cloudflare Worker proxy in worker/ (dependency-free, wrangler.toml + README).
+- Tests: Node.js + jsdom scripts used during development (not shipped in the final repo).
+
+## Run locally
+
+```bash
+# Option 1: just open index.html in a browser (file:// works; some browsers restrict third-party requests from file://)
+# Option 2 (recommended): serve the folder
+cd city-blind-box-walk
+python3 -m http.server 8765
+# open http://127.0.0.1:8765/index.html
+```
+
+No API keys are required to run: places/routes work without a key; AI tries Pollinations, then falls back to the local mission engine. To use real AI reliably, add a key in the in-app **BYOK / shared AI proxy** panel (gear icon / "AI provider" details on the home screen), or deploy worker/ and set V5_ENDPOINT (see worker/README.md).
+
+**Deploying the demo:** push this folder to a public GitHub repo and enable GitHub Pages (root). The entry point is index.html.
+
+## Credits & licenses
+
+- Map data © OpenStreetMap contributors, available under the Open Database License (ODbL).
+- Geocoding/search: Nominatim (OpenStreetMap Foundation); place discovery also uses the Wikipedia geosearch API (Wikipedia content CC BY-SA 4.0; Wikidata CC0).
+- Routing: OSRM foot profile operated by FOSSGIS e.V. (routing.openstreetmap.de); routing.openstreetmap.de is a community service used with gratitude and no SLA.
+- Weather: Open-Meteo (CC BY 4.0; free for non-commercial use).
+- Map rendering: Leaflet 1.9.4 (BSD-2-Clause).
+- AI fallback: Pollinations (public endpoint).
+- Shared AI proxy: Cloudflare Worker (this repo) calling the author's Chinese-model API provider; model name to be recorded here: <MODEL_NAME>.
+- Missions and copy are original, except where an AI model generated route themes/missions at runtime (disclosed in the app and below).
+
+## AI use disclosure
+
+**At runtime:** AI is a core, disclosed component, not a hidden add-on. It selects and orders the 5 real stops and writes the theme/intro/missions, with the exact prompt, raw output, provider and fallback status shown in the app. Two runtime paths use AI: the user's own provider (BYOK) or the author-funded shared proxy; Pollinations is a free public fallback. When AI is unavailable the local rule-based mission engine is used and labelled; no fake AI output is presented.
+
+**During development:** this project was built with AI assistance. A coding agent (DeepSeek Harness) helped generate and test the route/AI/check-in code and draft the docs; the author set the product direction, ran the app, and reviewed all output. AI subscriptions/APIs available to the author during the event: Chinese-model API providers (runtime backend of the shared proxy), Gemini (subscription; used for ideation/review, not at runtime), and Muse (repository upload assistance). Development helpers also included Muse (main pair-programmer) and GLM/DeepSeek models via OpenCode for brainstorming and cross-checking.
+
+**No embedded key:** the public page contains no API key. The shared proxy key is stored server-side in Cloudflare secrets.
+
+## Built solo, first hackathon
+
+This project was designed, built and submitted by one person, an 18-year-old first-year university student, as a first-time hackathon participant. All code and assets were created during the event or are openly licensed dependencies listed above.
