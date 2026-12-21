@@ -1568,18 +1568,20 @@ function rollRarity(){
 }
 
 /* Weather-reactive particle canvas (rain / snow / sun motes / stars) */
-const fx=$("#fx"),fctx=fx.getContext("2d");let parts=[];
+const fx=$("#fx"),fctx=fx.getContext("2d");let parts=[],fxFrame=0,cfFrame=0;
 function initFx(){
   fx.width=innerWidth;fx.height=innerHeight;parts=[];
+  if(matchMedia("(prefers-reduced-motion: reduce)").matches){cancelAnimationFrame(fxFrame);fxFrame=0;return;}
   const n=fxMode==="rain"?130:fxMode==="snow"?80:fxMode==="sun"?42:120;
   for(let i=0;i<n;i++)parts.push({
     x:Math.random()*fx.width,y:Math.random()*fx.height,
     r:fxMode==="snow"?1.4+Math.random()*2.6:fxMode==="sun"?1+Math.random()*2.4:.5+Math.random()*1.6,
     vy:fxMode==="rain"?9+Math.random()*5:fxMode==="snow"?.7+Math.random()*1.2:fxMode==="sun"?-.25-Math.random()*.3:0,
     vx:fxMode==="rain"?2.2:0,p:Math.random()*7});
+  startFxLoop();
 }
 addEventListener("resize",initFx);
-(function tickFx(ts){
+function tickFx(ts){
   fctx.clearRect(0,0,fx.width,fx.height);
   for(const p of parts){
     if(fxMode==="rain"){
@@ -1600,8 +1602,17 @@ addEventListener("resize",initFx);
       fctx.beginPath();fctx.arc(p.x,p.y,p.r,0,7);fctx.fill();
     }
   }
-  fctx.globalAlpha=1;requestAnimationFrame(tickFx);
-})(0);
+  fctx.globalAlpha=1;
+  fxFrame=document.hidden||matchMedia("(prefers-reduced-motion: reduce)").matches?0:requestAnimationFrame(tickFx);
+}
+function startFxLoop(){
+  if(fxFrame||document.hidden||matchMedia("(prefers-reduced-motion: reduce)").matches)return;
+  fxFrame=requestAnimationFrame(tickFx);
+}
+addEventListener("visibilitychange",function(){if(document.hidden){cancelAnimationFrame(fxFrame);fxFrame=0;cancelAnimationFrame(cfFrame);cfFrame=0;}else{startFxLoop();if(confs.length&&!cfFrame)cfFrame=requestAnimationFrame(tickCf);}});
+const reducedMotion=matchMedia("(prefers-reduced-motion: reduce)");
+reducedMotion.addEventListener?.("change",function(e){if(e.matches){cancelAnimationFrame(fxFrame);fxFrame=0;cancelAnimationFrame(cfFrame);cfFrame=0;confs=[];}else initFx();});
+startFxLoop();
 
 /* Confetti */
 const cf=$("#confetti"),cctx=cf.getContext("2d");let confs=[];
@@ -1612,8 +1623,9 @@ function confettiBurst(n,colors){
     y:innerHeight*.32,vx:(Math.random()-.5)*11,vy:-4-Math.random()*7,
     s:5+Math.random()*7,r:Math.random()*7,vr:(Math.random()-.5)*.35,
     c:colors[i%colors.length],life:1});
+  if(!cfFrame&&!document.hidden)cfFrame=requestAnimationFrame(tickCf);
 }
-(function tickCf(){
+function tickCf(){
   cctx.clearRect(0,0,cf.width,cf.height);
   confs=confs.filter(p=>p.life>0&&p.y<innerHeight+30);
   for(const p of confs){
@@ -1621,8 +1633,8 @@ function confettiBurst(n,colors){
     cctx.save();cctx.translate(p.x,p.y);cctx.rotate(p.r);cctx.globalAlpha=Math.max(0,p.life);
     cctx.fillStyle=p.c;cctx.fillRect(-p.s/2,-p.s/2,p.s,p.s*.62);cctx.restore();
   }
-  requestAnimationFrame(tickCf);
-})();
+  cfFrame=confs.length&&!document.hidden&&!matchMedia("(prefers-reduced-motion: reduce)").matches?requestAnimationFrame(tickCf):0;
+}
 
 /* ---------------- Sound (Web Audio, generated, no files) ----------------
    UI feedback only — no background music / drone. */
@@ -2061,7 +2073,10 @@ function stopEl(s,idx){
     [a.task,b.task]=[b.task,a.task];[a.hint,b.hint]=[b.hint,a.hint];
     [a.rarity,b.rarity]=[b.rarity,a.rarity];
     chime(740,.25);toast("⇄ "+(lang==="en"?"Swapped!":"已交换！"));
-    renderWalkKeep();
+    refreshStop(d,a,idx);
+    const nextEl=$("#timeline").querySelectorAll(".stop")[next];
+    if(nextEl)refreshStop(nextEl,b,next);
+    renderMap();updateHud();
   };
   d.querySelector(".pass").onclick=()=>{
     if(s.done||s.passed)return;
@@ -2994,7 +3009,7 @@ renderPitch();renderMoodCheck();
 if(walk)renderAiPanel();
 </script>
 
-<script id="leafletJs">/* @preserve
+<script id="leafletJs" type="application/x-leaflet">/* @preserve
  * Leaflet 1.9.4, a JS library for interactive maps. https://leafletjs.com
  * (c) 2010-2023 Vladimir Agafonkin, (c) 2010-2011 CloudMade
  */
@@ -3717,12 +3732,29 @@ function v5EnsureLeaflet(){
     if(!document.getElementById("v5leafletCss")){
       const css=document.createElement("link"); css.id="v5leafletCss"; css.rel="stylesheet"; css.href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"; document.head.appendChild(css);
     }
-    const s=document.createElement("script"); s.src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"; s.async=true;
     let done=false;
     const timer=setTimeout(function(){ if(!done){done=true; v5LeafletPromise=null; reject(new Error("Leaflet CDN timeout"));} },9000);
-    s.onload=function(){ if(done)return; done=true; clearTimeout(timer); if(window.L) resolve(); else {v5LeafletPromise=null; reject(new Error("Leaflet failed"));} };
-    s.onerror=function(){ if(done)return; done=true; clearTimeout(timer); v5LeafletPromise=null; reject(new Error("Leaflet failed to load")); };
-    document.head.appendChild(s);
+    function finish(err){
+      if(done)return;
+      done=true;clearTimeout(timer);
+      if(window.L)resolve();
+      else{v5LeafletPromise=null;reject(err||new Error("Leaflet failed")); }
+    }
+    function loadSrc(src,inlineUrl){
+      const s=document.createElement("script");s.src=src;s.async=true;
+      s.onload=function(){if(inlineUrl)URL.revokeObjectURL(inlineUrl);finish(null);};
+      s.onerror=function(){if(inlineUrl)URL.revokeObjectURL(inlineUrl);if(src.indexOf("unpkg.com")>=0)finish(new Error("Leaflet failed to load"));else loadSrc("https://unpkg.com/leaflet@1.9.4/dist/leaflet.js");};
+      document.head.appendChild(s);
+    }
+    const inline=document.getElementById("leafletJs");
+    if(inline&&inline.textContent.trim()){
+      try{
+        const inlineUrl=URL.createObjectURL(new Blob([inline.textContent],{type:"text/javascript"}));
+        loadSrc(inlineUrl,inlineUrl);
+      }catch(e){loadSrc("https://unpkg.com/leaflet@1.9.4/dist/leaflet.js");}
+    }else{
+      loadSrc("https://unpkg.com/leaflet@1.9.4/dist/leaflet.js");
+    }
   });
   return v5LeafletPromise;
 }
