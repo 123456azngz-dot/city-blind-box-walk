@@ -19,20 +19,20 @@ It is a general product, but the first wedge is deliberately narrow: **universit
 
 ## What it does
 
-1. **Mood + time + weather** — choose one of 8 moods, a walk length, and use your location or a preset city; current weather comes live from Open-Meteo.
-2. **Optional before/after check-in** — a 1–10 "how do you feel?" slider before you go and after you return. Local only, skippable, framed as self-reflection, not diagnosis.
+1. **Mood + time + weather** — choose one of 8 moods (or describe your own), a walk length, and pick a preset city, use GPS, or **search any city or neighborhood worldwide** via Nominatim; live weather comes from Open-Meteo and updates rarity odds in real time.
+2. **Optional before/after check-in** — quick-tap 1–10 mood ticks + slider before you go and after you return, with an instant mood-shift delta badge (e.g. `4 → 8 (+4)`). Local only, skippable, framed as self-reflection, not diagnosis.
 3. **Real nearby places** — fetches verified nearby places around you from Wikipedia geosearch (English + Chinese) and bounded Nominatim category searches (cafés, parks, libraries, bookshops, landmarks, museums, restaurants, markets, supermarkets), then filters administrative boundaries, dedupes and selects up to 10 diverse candidates within ~3.3 km.
 4. **AI route writer** — the AI receives only the place *names, types and distances* (never raw coordinates), chooses 5 distinct candidates and writes a theme, intro and one safe, optional mission per stop in the app's language. Its reply is validated against the real candidate list.
 5. **Time-budget repair** — if the AI's picks would take too long to walk, the app swaps in closer candidates and tells you how many were swapped.
-6. **Real walking route** — a genuine foot route is computed with OSRM (foot profile), including total distance and walking time, and drawn on a real OpenStreetMap map with 5 numbered pins. Total walk + mission time is shown honestly.
-7. **The blind-box loop** — open each box for a rarity reveal and mission, complete missions to build combos, earn XP, find secret boxes, reroll with dice and a pity rule; finish for a recap and a collectible souvenir card (three skins).
-8. **Recap + evidence** — a local recap with before → after mood, mission time, real route distance and boxes opened. One click exports your local data as JSON.
+6. **Real walking route & navigation aids** — a genuine foot route is computed with OSRM (foot profile), drawn on a real OpenStreetMap map (with Fit Route and Expand/Collapse map controls), showing **per-leg walking distance & minutes between stops**, one-tap map focus, OSM & Google Maps walking directions, and a live **walk timer** (start/pause/reset).
+7. **The blind-box loop** — open each 3D-flip box for a rarity reveal and mission, jot optional 1-line **field notes** per stop, snap photos, complete missions to build combos, earn XP, find secret boxes, reroll with dice (venue- & language-aware) and a pity rule, or pass/restore any stop; finish for a recap and a collectible souvenir card (Poster, Postcard, and Receipt skins).
+8. **Recap, Walk Diary & export** — a local recap with before → after mood delta, field notes summary, real route distance, and boxes opened; plus an in-app **Walk Diary** modal tracking completed walks, cumulative XP, and mood-improvement rate. One click exports all local data as JSON.
 9. **Honesty everywhere** — every route is labelled by how it was produced:
    - **AI-picked real walk** — real places + AI missions + real foot route
    - **Real route · local missions** — real places + real foot route, local mission engine (AI unavailable, with the reason shown)
-   - **Offline · illustrative only** — no verified places/route could be loaded; a clearly labelled schematic is shown, never a fake "real" map
-   - **DEMO** — the built-in 60-second scripted demo, always labelled as a demo
-10. **English + Chinese**, no account, no login, works as a single HTML file.
+   - **Illustrative route only** — no verified places/route could be loaded; a clearly labelled schematic is shown, never a fake "real" map
+   - **DEMO** — the built-in 60-second scripted demo (with isolated state that restores your mood and weather on exit), always labelled as a demo
+10. **Night & Day themes, English + Chinese** — switch between Nocturne dark and Daylight Paper light themes for comfortable outdoor reading, with responsive two-column desktop and single-column mobile layouts, no account, no login, working as a single HTML file.
 
 ## How it works
 
@@ -99,9 +99,9 @@ If places or the foot route cannot be fetched, the app falls back to the clearly
 
 **What is verified today**
 
-- The full flow was tested end-to-end in a scripted DOM browser environment: candidate fetch, AI path (mocked OpenAI-compatible provider), local mission engine path, route/table selection, map layer creation, opening and completing 5 boxes, secret box, finish, before/after check-in save, JSON export, demo mode, Chinese/English, BYOK save/clear. Both AI and fallback paths completed with zero uncaught errors.
+- The full flow was verified end-to-end in a live browser across desktop (`1280×712`) and mobile (`390×844`) viewports, dark/light themes, and English/Chinese: place search, real candidate fetch + OSRM foot route + Leaflet map rendering, local mission engine fallback disclosure, opening/rerolling/passing/restoring/completing boxes, field notes, live walk timer, secret box, finish, before/after 1–10 check-in delta save, Walk Diary modal, 3 souvenir card skins, JSON export, and 60s demo mode — with zero uncaught errors.
 - Real data checks (Jingzhou, China, default location 30.3503, 112.19): 10 verified nearby places found; the best 5-stop loop measured **~4.2 km / ~55 min walking**; missions add ~20 min. Because real places in this area are spread out, the app explicitly shows the actual walking time and warns when it exceeds the chosen budget instead of hiding it.
-- Real data checks (Wuhan, London) also returned ≥10 candidates through the same pipeline.
+- Real data checks (Wuhan, London, Kyoto search) also resolved cleanly through the same pipeline.
 
 **What is NOT verified yet**
 
