@@ -1,4 +1,6 @@
-# City Blind-Box Walk
+# City Blind-Box Walk · 城市盲盒漫步
+
+![City Blind-Box Walk — A blind box for your city](assets/cover.png)
 
 **A blind box for your city.** Pick how you feel, and an AI turns real nearby places into a short walkable blind-box route — five real stops, five boxes to open on the way, and a reason to step outside.
 
