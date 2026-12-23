@@ -246,4 +246,116 @@ test("v5RealWalk throws when OSRM route fails so caller can fall back to labelle
   assert.equal(offline.mode, "offline");
   assert.equal(offline.source, "offline");
   assert.equal(offline.stops.length, 5);
+  assert.ok(offline.stops.every(s => s.place && s.kind && s.hint && s.task));
+});
+
+test("v5FetchCandidates circuit-breaks after 2 consecutive Nominatim failures instead of hanging on all 9 queries", async () => {
+  let nominatimCalls = 0;
+  const { app } = loadApp({
+    fetch: async (url) => {
+      const u = String(url);
+      if (u.includes("wikipedia.org")) return { ok: false, status: 503, json: async () => ({}) };
+      if (u.includes("nominatim.openstreetmap.org")) {
+        nominatimCalls++;
+        return { ok: false, status: 503, json: async () => ({}) };
+      }
+      return { ok: false, status: 503, json: async () => ({}) };
+    }
+  });
+
+  await assert.rejects(() => app.v5FetchCandidates(), /nearby candidate places/i);
+  assert.equal(nominatimCalls, 2, "should stop after 2 consecutive Nominatim failures");
+});
+
+test("v5FetchCandidates short-circuits immediately when navigator.onLine is false", async () => {
+  let networkCalls = 0;
+  const { app } = loadApp({
+    navigator: { onLine: false },
+    fetch: async (url) => {
+      if (!String(url).includes("open-meteo.com")) networkCalls++;
+      return { ok: false, status: 503, json: async () => ({}) };
+    }
+  });
+
+  networkCalls = 0;
+  await assert.rejects(() => app.v5FetchCandidates(), /offline/i);
+  assert.equal(networkCalls, 0);
+});
+
+test("renderMap automatically falls back to interactive SVG schematic when Leaflet or OSM tiles fail", () => {
+  const { app, domCache } = loadApp();
+  app.setState({
+    lang: "zh",
+    walk: {
+      theme: "Real Walk With Tile Failure",
+      intro: "Test",
+      mode: "real",
+      source: "local",
+      _tilesFail: true,
+      stops: [0, 1, 2, 3, 4].map(i => ({
+        title: "Stop " + (i + 1),
+        place: "Real Place " + (i + 1),
+        kind: "park",
+        lat: 30.351 + i * 0.001,
+        lon: 112.191 + i * 0.001,
+        minutes: 8,
+        rarity: "common",
+        done: false,
+        passed: false,
+        opened: false
+      }))
+    }
+  });
+
+  app.renderMap();
+  assert.equal(domCache.get("#realMap").style.display, "none");
+  assert.equal(domCache.get("#routeMap").style.display, "");
+  assert.match(domCache.get("#routeMap").innerHTML, /<path/);
+  assert.match(domCache.get("#mapNote").textContent, /可交互路线示意图/);
+});
+
+test("fallbackWalk stops render cleanly without NaN coordinate links and GPS denial keeps preset city ready", () => {
+  const { app, domCache } = loadApp({
+    navigator: {
+      geolocation: {
+        getCurrentPosition(_ok, err) { err(new Error("denied")); }
+      }
+    }
+  });
+
+  app.setState({ lang: "zh", place: { lat: 30.3503, lon: 112.19, name: "Jingzhou 荆州" } });
+  domCache.get("#geoBtn").onclick();
+  assert.equal(app.getState().place.name, "Jingzhou 荆州");
+  assert.match(domCache.get("#toast").textContent, /Jingzhou 荆州/);
+
+  const w = app.fallbackWalk();
+  w.stops.forEach(s => { s.rarity = "rare"; s.done = false; s.passed = false; s.opened = false; });
+  app.setState({ walk: w });
+  app.renderWalk();
+
+  const tl = domCache.get("#timeline");
+  assert.equal(tl.children.length, 5);
+  assert.match(tl.children[0].innerHTML, /示例站点/);
+  assert.doesNotMatch(tl.children[0].innerHTML, /NaN/);
+  assert.doesNotMatch(tl.children[0].innerHTML, /openstreetmap\.org/);
+});
+
+test("clicking #loadFallbackBtn during slow loading immediately launches sample fallback route", async () => {
+  const { app, domCache } = loadApp({
+    fetch: async () => new Promise(() => {}) // never resolves (simulating hung network)
+  });
+
+  app.setState({ lang: "en" });
+  // Trigger generate (stays pending on hung network)
+  app.generate(false);
+  assert.equal(domCache.get("#loading").classList.contains("hidden"), false);
+
+  // Judge clicks quick sample fallback button
+  domCache.get("#loadFallbackBtn").onclick();
+  const state = app.getState();
+  assert.equal(state.walk.mode, "offline");
+  assert.equal(state.walk.source, "offline");
+  assert.equal(state.walk.stops.length, 5);
+  assert.equal(domCache.get("#loading").classList.contains("hidden"), true);
+  assert.equal(domCache.get("#step2").classList.contains("hidden"), false);
 });

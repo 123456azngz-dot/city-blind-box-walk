@@ -193,7 +193,7 @@ export function loadApp(options = {}) {
     requestAnimationFrame() { return 0; },
     cancelAnimationFrame() {},
     matchMedia() { return { matches: true }; },
-    navigator: { geolocation: null, vibrate: null },
+    navigator: Object.assign({ geolocation: null, vibrate: null, onLine: true }, options.navigator || {}),
     document,
     localStorage,
     sessionStorage,
@@ -237,6 +237,7 @@ export function loadApp(options = {}) {
   v5AdminName,
   v5MergeCandidates,
   v5SelectCandidates,
+  v5FetchCandidates,
   v5BuildPrompt,
   v5MatchCand,
   v5ParseAI,
@@ -254,7 +255,9 @@ export function loadApp(options = {}) {
   v5LocalWalk,
   v5RealWalk,
   fallbackWalk,
+  generate,
   renderWalk,
+  renderMap,
   stopEl,
   renderByokStatus
 };

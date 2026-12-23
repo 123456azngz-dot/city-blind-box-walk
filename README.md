@@ -69,7 +69,7 @@ Walk → open boxes → missions → finish → recap + before/after check-in + 
 | Weather | Open-Meteo | Current temperature, feels-like, wind, condition; no key. |
 | Overpass | **Not used** | Public Overpass instances were unreliable during development (502/406/runtime errors). |
 
-If places or the foot route cannot be fetched, the app falls back to the clearly labelled *illustrative* mode — it never draws a fake route and calls it real.
+If GPS is denied or unavailable, the app keeps the active preset city ready so remote users and judges can play immediately (alongside 11 preset cities, worldwide search, and the 60s guided demo). If the browser is offline or Nominatim fails twice in a row, place fetching short-circuits quickly to a complete, clearly labelled **sample fallback route** (`mode: "offline"`) with 5 playable stops and an interactive SVG route diagram (a one-tap **"Play sample route now"** button is also shown on the loading screen for slow networks). If Leaflet or OSM map tiles fail while real places and routing succeeded, the app automatically switches to the interactive SVG schematic map without losing the real stops or route stats.
 
 ### AI implementation
 

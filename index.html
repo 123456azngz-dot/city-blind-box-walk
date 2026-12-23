@@ -3597,6 +3597,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
       <span class="load-step" data-step="ai" id="lsAi">2 · Missions</span>
       <span class="load-step" data-step="route" id="lsRoute">3 · Foot Route</span>
     </div>
+    <button class="ghost mini-btn" id="loadFallbackBtn" type="button" style="margin-top:16px"></button>
   </section>
 
   <!-- ==================== STEP 2: ACTIVE WALK ==================== -->
@@ -4013,10 +4014,10 @@ const T = {
     saved: "Souvenir card downloaded!",
     locating: "Locating…",
     located: "GPS location set.",
-    locDenied: "Location unavailable — pick or search a city instead.",
+    locDenied: city => `Location unavailable — using ${city || "preset city"} so you can play right away.`,
     aiBadge: "AI-picked real walk",
     localBadge: "Real route · local missions",
-    offBadge: "Illustrative route only",
+    offBadge: "Sample fallback route (offline)",
     demoBadge: "DEMO sample route",
     load: [
       "Finding nearby places from OSM & Wikipedia…",
@@ -4027,6 +4028,7 @@ const T = {
     lsPlaces: "1 · Places",
     lsAi: "2 · Missions",
     lsRoute: "3 · Foot Route",
+    loadFallbackBtn: "Slow network? Play sample route now",
     hAi: "How this route was made",
     aiSummary: "Inspect candidate places, exact prompt & raw model reply",
     aiPromptLab: "PROMPT SENT TO THE MODEL",
@@ -4157,8 +4159,8 @@ const T = {
     mapLongWalk: (w, target) => `Places here are spread out — actual walk ~${w} min (target ~${target} min)`,
     mapDemo: "DEMO · scripted illustration, not a real route",
     mapOffline: why => "Illustrative schematic only — NOT a real map. Reason: " + (why || "offline fallback"),
-    mapUnavailable: "Real map failed to render. Candidate places and route stats are still listed in the timeline.",
-    mapTilesFail: "Some map tiles failed to load; places still come from OpenStreetMap & Wikipedia.",
+    mapUnavailable: "Interactive schematic map shown (live map library unavailable — real places and route stats remain intact).",
+    mapTilesFail: "Interactive schematic map shown (OSM map tiles unavailable — real places and route stats remain intact).",
     kind_cafe: "café", kind_park: "park", kind_library: "library",
     kind_bookshop: "bookshop", kind_landmark: "landmark", kind_shop: "shop"
   },
@@ -4263,10 +4265,10 @@ const T = {
     saved: "纪念卡已下载！",
     locating: "正在获取定位…",
     located: "已设置当前定位。",
-    locDenied: "无法获取定位——请选择或搜索城市。",
+    locDenied: city => `未开启定位——已使用预设城市「${city || "默认城市"}」，可直接开始体验。`,
     aiBadge: "AI 挑选的真实路线",
     localBadge: "真实路线 · 本地任务",
-    offBadge: "仅示意路线",
+    offBadge: "示例兜底路线（离线）",
     demoBadge: "演示示例路线",
     load: [
       "正在从 OSM 与维基百科搜寻附近地点…",
@@ -4277,6 +4279,7 @@ const T = {
     lsPlaces: "1 · 找地点",
     lsAi: "2 · 写任务",
     lsRoute: "3 · 算步路",
+    loadFallbackBtn: "网络较慢？直接体验示例路线",
     hAi: "路线生成说明",
     aiSummary: "展开查看候选地点、完整 Prompt 与模型原始返回",
     aiPromptLab: "发给模型的 PROMPT",
@@ -4407,8 +4410,8 @@ const T = {
     mapLongWalk: (w, target) => `附近地点较分散——实际步行约 ${w} 分钟（目标 ${target} 分钟）`,
     mapDemo: "DEMO · 脚本化示意，非真实路线",
     mapOffline: why => "仅示意路线——非真实地图。原因：" + (why || "离线兜底"),
-    mapUnavailable: "真实地图加载失败，候选地点与路线数据仍在右侧时间线中。",
-    mapTilesFail: "部分地图瓦片加载失败，地点仍来自 OpenStreetMap 与维基百科。",
+    mapUnavailable: "已自动切换为可交互路线示意图（实时地图库不可用，真实地点与路线数据仍完整保留）。",
+    mapTilesFail: "已自动切换为可交互路线示意图（OSM 地图瓦片不可用，真实地点与路线数据仍完整保留）。",
     kind_cafe: "咖啡馆", kind_park: "公园", kind_library: "图书馆",
     kind_bookshop: "书店", kind_landmark: "地标", kind_shop: "商店"
   }
@@ -5343,18 +5346,39 @@ async function v5FetchCandidates() {
   if (cached && Array.isArray(cached.list) && cached.list.length >= 5 && now - cached.ts < 30 * 60 * 1000) {
     return { list: cached.list.map(x => Object.assign({}, x)), cached: true, stale: false };
   }
+  if (typeof navigator !== "undefined" && navigator.onLine === false) {
+    if (cached && Array.isArray(cached.list) && cached.list.length >= 5 && now - cached.ts < 12 * 3600 * 1000) {
+      return { list: cached.list.map(x => Object.assign({}, x)), cached: true, stale: true };
+    }
+    throw new Error("places: browser is offline");
+  }
   const errors = [];
   let list = [];
   try { list = list.concat(await v5WikiCandidates()); } catch (e) { errors.push("wiki: " + v5ShortErr(e)); }
   const primary = [["cafe", "cafe"], ["park", "park"], ["library", "library"]];
   const extra = [["bookshop", "bookshop"], ["attraction", "landmark"], ["museum", "landmark"], ["restaurant", "cafe"], ["marketplace", "shop"], ["supermarket", "shop"]];
+  let nomConsecFails = 0;
   for (const pair of primary) {
-    try { list = list.concat(await v5Nominatim(pair)); } catch (e) { errors.push("nominatim " + pair[0] + ": " + v5ShortErr(e)); }
+    if (nomConsecFails >= 2) break;
+    try {
+      list = list.concat(await v5Nominatim(pair));
+      nomConsecFails = 0;
+    } catch (e) {
+      nomConsecFails++;
+      errors.push("nominatim " + pair[0] + ": " + v5ShortErr(e));
+    }
   }
   let merged = v5MergeCandidates(list);
-  if (merged.length < 9) {
+  if (merged.length < 9 && nomConsecFails < 2) {
     for (const pair of extra) {
-      try { list = list.concat(await v5Nominatim(pair)); } catch (e) { errors.push("nominatim " + pair[0] + ": " + v5ShortErr(e)); }
+      if (nomConsecFails >= 2) break;
+      try {
+        list = list.concat(await v5Nominatim(pair));
+        nomConsecFails = 0;
+      } catch (e) {
+        nomConsecFails++;
+        errors.push("nominatim " + pair[0] + ": " + v5ShortErr(e));
+      }
       merged = v5MergeCandidates(list);
       if (merged.length >= 10) break;
     }
@@ -5830,6 +5854,23 @@ function v5RepairFive(parsed, cands, tbl, target) {
   return adjusted;
 }
 
+const SAMPLE_FALLBACK_SPOTS = {
+  en: [
+    { title: "First Light Corner", place: "Tree-lined Campus Lawn (sample)", kind: "park" },
+    { title: "Warm Window Pause", place: "Neighborhood Corner Café (sample)", kind: "cafe" },
+    { title: "The Listening Point", place: "Quiet Side-Street Bookshop (sample)", kind: "bookshop" },
+    { title: "The Small Wonder", place: "Old Stone Footbridge (sample)", kind: "landmark" },
+    { title: "Last Light Landing", place: "Sunset Park Overlook (sample)", kind: "park" }
+  ],
+  zh: [
+    { title: "第一缕光街角", place: "林荫草坪入口（示例站点）", kind: "park" },
+    { title: "窗边暖意", place: "街角咖啡面包房（示例站点）", kind: "cafe" },
+    { title: "安静聆听点", place: "旧街独立书店（示例站点）", kind: "bookshop" },
+    { title: "微小奇迹", place: "老石桥与树影（示例站点）", kind: "landmark" },
+    { title: "余晖落点", place: "公园观景长椅（示例站点）", kind: "park" }
+  ]
+};
+
 function fallbackWalk() {
   const zh = lang === "zh";
   const pool = [
@@ -5838,17 +5879,22 @@ function fallbackWalk() {
     ...(weather && weather.temp <= 5 ? (zh ? COLD_MISSIONS_ZH : COLD_MISSIONS) : [])
   ];
   const shuffled = pool.slice().sort(() => Math.random() - 0.5).slice(0, 5);
-  const titles = zh
-    ? ["第一缕光街角", "聆听点", "半程与呼吸", "微小奇迹", "余晖落点"]
-    : ["First Light Corner", "The Listening Point", "Halfway & Breathing", "The Small Wonder", "Last Light Landing"];
+  const spots = SAMPLE_FALLBACK_SPOTS[zh ? "zh" : "en"];
   const per = Math.max(5, Math.round(minutes / 5));
   const themePool = (zh ? THEMES_ZH : THEMES)[moodKey] || (zh ? THEMES_ZH.curious : THEMES.curious);
   return {
     theme: pick(themePool),
     intro: zh
-      ? `一条约 ${minutes} 分钟的示意路线，为此刻「${moodLabel()}」的你准备${weather ? `（${weatherLabel(weather)} ${weather.temp}°C）` : ""}。沿途藏着 5 个盲盒，每走一段摇开一个。`
-      : `An illustrative ${minutes}-minute walk for a ${moodLabel().toLowerCase()} ${timeOfDay()}${weather ? ` under ${weatherLabel(weather).toLowerCase()} skies (${weather.temp}°C)` : ""}. Five blind boxes await along the way.`,
-    stops: shuffled.map((m, i) => ({ title: titles[i], hint: m.h, task: m.t, minutes: per })),
+      ? `外部地图或地点接口暂不可用，已自动切换为约 ${minutes} 分钟的离线示例兜底路线（${place.name} · ${moodLabel()}${weather ? ` · ${weatherLabel(weather)} ${weather.temp}°C` : ""}）。5 个盲盒与全部互动功能均可完整体验。`
+      : `Live places or routing was unavailable, so a complete ${minutes}-minute offline sample walk is ready for you (${place.name} · ${moodLabel().toLowerCase()}${weather ? ` · ${weatherLabel(weather).toLowerCase()} ${weather.temp}°C` : ""}). All 5 blind boxes and recap features work offline.`,
+    stops: shuffled.map((m, i) => ({
+      title: spots[i].title,
+      place: spots[i].place,
+      kind: spots[i].kind,
+      hint: m.h,
+      task: m.t,
+      minutes: per
+    })),
     source: "offline",
     mode: "offline"
   };
@@ -5953,11 +5999,8 @@ function v5FitRealMap(force) {
 
 function v5RenderRealMap() {
   const rm = $("#realMap");
-  if (!rm || !walk) return;
-  if (!window.L || walk._mapFail) {
-    rm.innerHTML = '<div class="mapfail">' + esc(t("mapUnavailable")) + '</div>';
-    return;
-  }
+  if (!rm || !walk) return false;
+  if (!window.L || walk._mapFail || walk._tilesFail) return false;
   if (!v5Map) {
     rm.innerHTML = "";
     try {
@@ -5966,12 +6009,21 @@ function v5RenderRealMap() {
         maxZoom: 19,
         attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>'
       }).addTo(v5Map);
-      v5MapTile.on("tileerror", () => { if (walk) { walk._tilesFail = true; updateMapNote(); } });
+      v5MapTile.on("tileload", () => { if (walk) walk._tileLoaded = true; });
+      v5MapTile.on("tileerror", () => {
+        if (!walk) return;
+        walk._tileErrs = (walk._tileErrs || 0) + 1;
+        if (walk._tileErrs >= 2 && !walk._tileLoaded && !walk._tilesFail) {
+          walk._tilesFail = true;
+          renderMap();
+        } else {
+          updateMapNote();
+        }
+      });
       v5MapLayer = L.layerGroup().addTo(v5Map);
     } catch (e) {
       walk._mapFail = v5ShortErr(e);
-      rm.innerHTML = '<div class="mapfail">' + esc(t("mapUnavailable")) + '</div>';
-      return;
+      return false;
     }
   }
   v5MapLayer.clearLayers();
@@ -6008,6 +6060,7 @@ function v5RenderRealMap() {
   v5FitRealMap(false);
   setTimeout(() => v5FitRealMap(false), 120);
   setTimeout(() => v5FitRealMap(false), 450);
+  return true;
 }
 
 const MAP_PTS = [[36, 154], [96, 94], [160, 138], [224, 66], [298, 106]];
@@ -6055,14 +6108,14 @@ function renderSvgMap() {
 }
 
 function renderMap() {
-  const real = !!(walk && walk.mode === "real");
+  const canUseRealMap = !!(walk && walk.mode === "real" && window.L && !walk._mapFail && !walk._tilesFail);
   const rm = $("#realMap"), svg = $("#routeMap"), ctrls = $("#realMapCtrls");
-  if (ctrls) ctrls.style.display = real ? "flex" : "none";
-  if (real) {
+  if (canUseRealMap && v5RenderRealMap()) {
+    if (ctrls) ctrls.style.display = "flex";
     svg.style.display = "none";
     rm.style.display = "block";
-    v5RenderRealMap();
   } else {
+    if (ctrls) ctrls.style.display = "none";
     rm.style.display = "none";
     if (v5Map) { try { v5Map.remove(); } catch (e) {} v5Map = null; v5MapLayer = null; v5MapTile = null; v5Markers = []; }
     rm.innerHTML = "";
@@ -6077,7 +6130,7 @@ function updateMapNote() {
   if (!el || !walk) return;
   if (walk.mode === "real") {
     let s = walk._placesCached ? t("mapRealCached") : t("mapReal");
-    if (walk._mapFail) s += " · " + t("mapUnavailable");
+    if (walk._mapFail || !window.L) s += " · " + t("mapUnavailable");
     else if (walk._tilesFail) s += " · " + t("mapTilesFail");
     if (walk._longWalk && walk._walkMin) s += " · " + t("mapLongWalk")(walk._walkMin, +minutes || 45);
     el.textContent = s;
@@ -6251,18 +6304,23 @@ function stopEl(s, idx) {
 
   let placeRow = "";
   if (s.place) {
-    const la = Number(s.lat).toFixed(5), lo = Number(s.lon).toFixed(5);
-    const osmUrl = `https://www.openstreetmap.org/?mlat=${la}&mlon=${lo}#map=17/${la}/${lo}`;
-    const gmapsUrl = `https://www.google.com/maps/dir/?api=1&destination=${la},${lo}&travelmode=walking`;
+    const hasCoords = s.lat != null && s.lon != null && isFinite(Number(s.lat)) && isFinite(Number(s.lon));
+    let actionsHtml = "";
+    if (hasCoords) {
+      const la = Number(s.lat).toFixed(5), lo = Number(s.lon).toFixed(5);
+      const osmUrl = `https://www.openstreetmap.org/?mlat=${la}&mlon=${lo}#map=17/${la}/${lo}`;
+      const gmapsUrl = `https://www.google.com/maps/dir/?api=1&destination=${la},${lo}&travelmode=walking`;
+      actionsHtml = `<span class="sp-actions">` +
+        (walk.mode === "real" && !walk._mapFail && !walk._tilesFail ? `<button type="button" class="spLink focus-map">${esc(t("focusOnMap"))}</button>` : "") +
+        `<a class="spLink" target="_blank" rel="noopener" href="${gmapsUrl}">${esc(t("walkDir"))} ↗</a>` +
+        `<a class="spLink" target="_blank" rel="noopener" href="${osmUrl}">${esc(t("openInOsm"))} ↗</a>` +
+        `</span>`;
+    }
     placeRow = `<div class="stopPlace">` +
-      `<span class="spKind">${esc(v5KindLabel(s.kind))}</span>` +
+      (s.kind ? `<span class="spKind">${esc(v5KindLabel(s.kind))}</span>` : "") +
       `<span class="spName">${esc(s.place)}</span>` +
       (s.dist ? `<span class="spDist">${Math.round(s.dist)} m</span>` : "") +
-      `<span class="sp-actions">` +
-      (walk.mode === "real" ? `<button type="button" class="spLink focus-map">${esc(t("focusOnMap"))}</button>` : "") +
-      `<a class="spLink" target="_blank" rel="noopener" href="${gmapsUrl}">${esc(t("walkDir"))} ↗</a>` +
-      `<a class="spLink" target="_blank" rel="noopener" href="${osmUrl}">${esc(t("openInOsm"))} ↗</a>` +
-      `</span></div>`;
+      actionsHtml + `</div>`;
   }
 
   let legHtml = "";
@@ -6585,8 +6643,45 @@ function resetWalkRuntime(isDemo) {
   if (!isDemo) $("#demoBar").classList.add("hidden");
 }
 
+let genRunId = 0;
+let pendingBeforeMood = null;
+
+function finalizeGeneratedWalk(w, before) {
+  walk = w;
+  walk._before = before;
+  v5MoodBeforeSet = false; v5MoodBefore = 5;
+  v5MoodAfterSet = false; v5MoodAfter = 5; v5MoodAfterSaved = false;
+  resetWalkRuntime(false);
+  walk.stops.forEach(s => { s.done = false; s.passed = false; s.opened = false; s.photo = null; s.note = ""; s.rarity = rollRarity(); });
+  if (walk.stops.every(s => s.rarity === "common")) walk.stops[2].rarity = "rare";
+  renderWalk();
+  $("#loading").classList.add("hidden");
+  $("#step2").classList.remove("hidden");
+  updateBeforeUI();
+  window.scrollTo({ top: 0, behavior: "smooth" });
+  chime(880, 0.36); chime(1175, 0.45, 0.12);
+  setTimeout(() => { if (walk && walk.mode === "real") v5FitRealMap(true); }, 100);
+  setTimeout(() => { if (walk && walk.mode === "real") v5FitRealMap(true); }, 480);
+  setTimeout(() => { if (walk && walk.mode === "real") v5FitRealMap(true); }, 950);
+}
+
+function buildOfflineFallback(why) {
+  const w = fallbackWalk();
+  w._fallbackReason = why || "offline fallback";
+  w._aiErr = lastAiErr || "";
+  w._prompt = lastPrompt || "";
+  w._raw = lastRaw || "";
+  w._ms = lastMs || 0;
+  w._model = "offline engine";
+  w._provider = "local";
+  w._afterAiFail = !!lastAiErr;
+  return w;
+}
+
 async function generate(surprise) {
+  const myRun = ++genRunId;
   const before = v5MoodBeforeSet ? v5MoodBefore : null;
+  pendingBeforeMood = before;
   if (surprise) {
     const m = pick(MOODS);
     mood = m.en; moodKey = m.key; customMood = false;
@@ -6605,38 +6700,21 @@ async function generate(surprise) {
   $("#loading").classList.remove("hidden");
   setHeaderCompact(true);
   setLoadStage("places");
+  let nextWalk;
   try {
-    walk = await v5RealWalk();
+    nextWalk = await v5RealWalk();
   } catch (e) {
-    const why = v5ShortErr(e);
-    walk = fallbackWalk();
-    walk._fallbackReason = why;
-    walk._aiErr = lastAiErr || "";
-    walk._prompt = lastPrompt || "";
-    walk._raw = lastRaw || "";
-    walk._ms = lastMs || 0;
-    walk._model = "offline engine";
-    walk._provider = "local";
-    walk._afterAiFail = !!lastAiErr;
+    nextWalk = buildOfflineFallback(v5ShortErr(e));
   }
-  walk._before = before;
-  v5MoodBeforeSet = false; v5MoodBefore = 5;
-  v5MoodAfterSet = false; v5MoodAfter = 5; v5MoodAfterSaved = false;
-  resetWalkRuntime(false);
-  walk.stops.forEach(s => { s.done = false; s.passed = false; s.opened = false; s.photo = null; s.note = ""; s.rarity = rollRarity(); });
-  if (walk.stops.every(s => s.rarity === "common")) walk.stops[2].rarity = "rare";
-  renderWalk();
-  $("#loading").classList.add("hidden");
-  $("#step2").classList.remove("hidden");
-  updateBeforeUI();
-  window.scrollTo({ top: 0, behavior: "smooth" });
-  chime(880, 0.36); chime(1175, 0.45, 0.12);
-  setTimeout(() => { if (walk && walk.mode === "real") v5FitRealMap(true); }, 100);
-  setTimeout(() => { if (walk && walk.mode === "real") v5FitRealMap(true); }, 480);
-  setTimeout(() => { if (walk && walk.mode === "real") v5FitRealMap(true); }, 950);
+  if (myRun !== genRunId) return;
+  finalizeGeneratedWalk(nextWalk, before);
 }
 $("#goBtn").onclick = () => generate(false);
 $("#surpriseBtn").onclick = () => generate(true);
+$("#loadFallbackBtn").onclick = () => {
+  genRunId++;
+  finalizeGeneratedWalk(buildOfflineFallback(lang === "zh" ? "手动切换示例路线" : "switched to sample route"), pendingBeforeMood);
+};
 
 function goHome() {
   pauseWalkTimer();
@@ -7469,12 +7547,12 @@ $("#city").onchange = e => {
 };
 
 $("#geoBtn").onclick = () => {
-  if (!navigator.geolocation) return toast(t("locDenied"));
+  if (!navigator.geolocation) return toast(t("locDenied")(place.name));
   toast(t("locating"));
   navigator.geolocation.getCurrentPosition(p => {
     place = { lat: p.coords.latitude, lon: p.coords.longitude, name: lang === "zh" ? "我的位置" : "My location" };
     loadWeather(); toast(t("located"));
-  }, () => toast(t("locDenied")), { timeout: 8000 });
+  }, () => toast(t("locDenied")(place.name)), { timeout: 8000 });
 };
 
 $("#v5Before").addEventListener("input", e => {
@@ -7579,6 +7657,7 @@ function applyLang() {
   $("#lsPlaces").textContent = t("lsPlaces");
   $("#lsAi").textContent = t("lsAi");
   $("#lsRoute").textContent = t("lsRoute");
+  $("#loadFallbackBtn").textContent = t("loadFallbackBtn");
 
   $("#labCombo").textContent = t("combo");
   $("#labDice").textContent = t("dice");
