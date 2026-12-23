@@ -26,13 +26,17 @@ function makeElement(tag = "div") {
   const children = [];
   const attrs = new Map();
   const listeners = new Map();
+  const subCache = new Map();
+  const drawnTexts = [];
   const el = {
     tagName: tag.toUpperCase(),
     id: "",
     className: "",
     textContent: "",
     _innerHTML: "",
+    _drawnTexts: drawnTexts,
     value: "",
+    checked: false,
     placeholder: "",
     disabled: false,
     src: "",
@@ -42,8 +46,8 @@ function makeElement(tag = "div") {
     offsetWidth: 360,
     offsetHeight: 200,
     scrollHeight: 200,
-    width: 400,
-    height: 400,
+    width: 1080,
+    height: 1350,
     children,
     setAttribute(k, v) { attrs.set(k, String(v)); },
     getAttribute(k) { return attrs.get(k) ?? null; },
@@ -52,6 +56,9 @@ function makeElement(tag = "div") {
       listeners.get(type).push(fn);
     },
     removeEventListener() {},
+    click() {
+      if (typeof el.onclick === "function") el.onclick({ target: el, stopPropagation() {}, preventDefault() {} });
+    },
     appendChild(child) { children.push(child); return child; },
     replaceWith() {},
     remove() {},
@@ -59,21 +66,22 @@ function makeElement(tag = "div") {
     animate() { return { onfinish: null }; },
     getContext() {
       return {
+        fillStyle: "", strokeStyle: "", font: "", textAlign: "left", textBaseline: "alphabetic",
+        lineWidth: 1, globalAlpha: 1,
         clearRect() {}, fillRect() {}, beginPath() {}, arc() {}, fill() {}, stroke() {},
         moveTo() {}, lineTo() {}, closePath() {}, save() {}, restore() {}, translate() {},
-        scale() {}, fillText() {}, strokeRect() {}, roundRect() {}, createLinearGradient() { return { addColorStop() {} }; },
+        rotate() {}, scale() {}, clip() {}, setLineDash() {}, quadraticCurveTo() {}, bezierCurveTo() {},
+        drawImage() {},
+        fillText(txt) { drawnTexts.push(String(txt ?? "")); },
+        strokeRect() {}, roundRect() {},
+        createLinearGradient() { return { addColorStop() {} }; },
+        createRadialGradient() { return { addColorStop() {} }; },
         measureText(t) { return { width: String(t || "").length * 8 }; }
       };
     },
     querySelector(sel) {
-      if (sel === ".mission" || sel === ".photo" || sel === ".box" || sel === ".actions" ||
-          sel === ".stop-note-wrap" || sel === ".stop-note-input" || sel === ".done" ||
-          sel === "input[type=file]" || sel === ".reroll" || sel === ".swap" || sel === ".pass" ||
-          sel === ".boxin" || sel === ".front" || sel === ".back" || sel === ".focus-map" ||
-          sel === "#donePath" || sel === "#walker") {
-        return makeElement("div");
-      }
-      return makeElement("div");
+      if (!subCache.has(sel)) subCache.set(sel, makeElement("div"));
+      return subCache.get(sel);
     },
     querySelectorAll() { return []; },
     getTotalLength() { return 100; },
@@ -216,9 +224,11 @@ export function loadApp(options = {}) {
   const fastSleepSnippet = options.fastSleep === false ? "" : "\nv5Sleep = () => Promise.resolve();\n";
   const exportTail = fastSleepSnippet + `
 ;globalThis.__cbw = {
-  getState: () => ({ lang, minutes, place, mood, moodKey, weather, walk, lastAiErr, lastPrompt, lastRaw }),
+  getState: () => ({ lang, uiTheme, skin, minutes, place, mood, moodKey, weather, walk, xp, combo, aiEnhancementEnabled, lastAiErr, lastPrompt, lastRaw }),
   setState: (s) => {
     if ("lang" in s) lang = s.lang;
+    if ("uiTheme" in s) uiTheme = s.uiTheme;
+    if ("skin" in s) skin = s.skin;
     if ("minutes" in s) minutes = s.minutes;
     if ("place" in s) place = s.place;
     if ("mood" in s) mood = s.mood;
@@ -227,7 +237,12 @@ export function loadApp(options = {}) {
     if ("walk" in s) walk = s.walk;
   },
   store,
+  V5_DEFAULT_MODE,
   V5_SYSTEM,
+  V5_LOCAL_MISSION_DB,
+  v5IsAiEnabled,
+  v5SetAiEnabled,
+  v5GetCustomEndpoint,
   v5GetSharedEndpoint,
   v5IsAllowedByokUrl,
   v5GetByok,
@@ -252,14 +267,23 @@ export function loadApp(options = {}) {
   v5BestFive,
   v5RepairFive,
   v5FitMinutes,
+  v5LocalContext,
+  v5SelectLocalMission,
+  v5ClassifyAiError,
   v5LocalWalk,
   v5RealWalk,
   fallbackWalk,
   generate,
+  finalizeGeneratedWalk,
+  badgeTextAndClass,
   renderWalk,
   renderMap,
+  renderAiPanel,
   stopEl,
-  renderByokStatus
+  renderByokStatus,
+  applyLang,
+  applyUiTheme,
+  drawCard
 };
 `;
 

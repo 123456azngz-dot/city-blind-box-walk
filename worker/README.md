@@ -1,12 +1,14 @@
-# Shared AI Proxy (Cloudflare Worker)
+# Optional Self-Hostable AI Proxy Template (Cloudflare Worker)
 
-This folder contains the dependency-free Cloudflare Worker proxy for **City Blind-Box Walk**. It keeps your upstream OpenAI-compatible API key in Cloudflare Worker secrets (never in `index.html`) and exposes a CORS-enabled endpoint for visitors who do not configure their own BYOK key.
+> **Not required to run City Blind-Box Walk.** By default, the app runs in `LOCAL_FIRST` mode with zero API keys, zero Workers, and zero AI services. The author does **not** deploy or fund a public instance of this Worker. This folder is kept solely as an optional, dependency-free extension template for developers who choose to self-host an external AI proxy with their own API key.
+
+This folder contains a dependency-free Cloudflare Worker proxy for **City Blind-Box Walk**. If you self-host it, it keeps your upstream OpenAI-compatible API key in Cloudflare Worker secrets (never in `index.html`) and exposes a CORS-enabled endpoint.
 
 ## 1. Prerequisites
 
 - A free [Cloudflare Workers](https://workers.cloudflare.com/) account
 - Node.js 18+ (`npx wrangler` works without installing project dependencies)
-- An API key for any OpenAI-compatible Chat Completions provider (e.g. DeepSeek, Zhipu GLM, OpenAI, OpenRouter)
+- An API key for any OpenAI-compatible Chat Completions provider (e.g. DeepSeek, Zhipu GLM, OpenAI, OpenRouter) — you cover your own API costs
 
 ## 2. Configure `wrangler.toml`
 
@@ -54,21 +56,17 @@ curl -s -X POST https://city-blind-box-walk-ai-proxy.<your-subdomain>.workers.de
   -d '{"prompt":"Return ONLY JSON: {\"ok\":true}"}'
 ```
 
-## 5. Wire the Worker into `index.html`
+## 5. Optional: connect your self-hosted Worker to `index.html`
 
-You have three ways to connect the deployed Worker URL to the frontend:
+`index.html` ships with **no default Worker URL** and keeps AI Enhancement **OFF** by default. To test or use your own self-hosted endpoint:
 
-1. **For the public GitHub Pages demo (recommended):** set `V5_DEFAULT_ENDPOINT` in [`../index.html`](../index.html) to your deployed Worker URL, commit, and push:
-   ```js
-   const V5_DEFAULT_ENDPOINT = "https://city-blind-box-walk-ai-proxy.<your-subdomain>.workers.dev";
-   ```
-   Also record the actual deployed model name in the root `README.md`.
-2. **Per-browser override (for testing without editing code):** open DevTools Console on the page and run:
+1. **Per-browser override (no code edits needed):** open DevTools Console on the page and run:
    ```js
    localStorage.setItem("cbw_ai_endpoint", "https://city-blind-box-walk-ai-proxy.<your-subdomain>.workers.dev");
    location.reload();
    ```
-3. **Runtime global:** set `window.CBW_AI_ENDPOINT` before the main script runs.
+   Then open **AI Enhancement & BYOK** on the home screen and toggle **Enable AI Enhancement** ON.
+2. **Runtime global:** define `window.CBW_AI_ENDPOINT = "https://..."` before the main script runs (and toggle **Enable AI Enhancement** ON).
 
 ## Notes on rate limiting & security
 

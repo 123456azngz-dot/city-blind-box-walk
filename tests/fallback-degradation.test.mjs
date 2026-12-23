@@ -135,7 +135,7 @@ test("v5CallAI falls back from Pollinations POST to Pollinations GET when POST f
   assert.ok(seen[seen.length - 1].url.startsWith("https://text.pollinations.ai/"));
 });
 
-test("v5RealWalk degrades cleanly to local mission engine when all AI providers fail", async () => {
+test("v5RealWalk degrades cleanly to local mission engine when AI Enhancement is ON and all AI providers fail", async () => {
   const { fetchFn } = makeFakeWikiAndOsmFetch({
     handle: async (u) => {
       if (u.includes("pollinations.ai")) {
@@ -146,11 +146,13 @@ test("v5RealWalk degrades cleanly to local mission engine when all AI providers 
   });
 
   const { app } = loadApp({ fetch: fetchFn, mockLeaflet: {} });
+  app.v5SetAiEnabled(true);
   app.setState({ lang: "en", minutes: 45, place: { lat: 30.3503, lon: 112.19, name: "Jingzhou" } });
 
   const walk = await app.v5RealWalk();
   assert.equal(walk.mode, "real");
   assert.equal(walk.source, "local");
+  assert.equal(walk.aiState, "ai_unavailable");
   assert.equal(walk.stops.length, 5);
   assert.equal(walk._afterAiFail, true);
   assert.match(walk._aiErr, /Pollinations/i);
@@ -159,7 +161,7 @@ test("v5RealWalk degrades cleanly to local mission engine when all AI providers 
   assert.deepEqual(plain(walk.origin), { lat: 30.3503, lon: 112.19, name: "Jingzhou" });
 });
 
-test("v5RealWalk rejects invalid AI JSON and falls back to 24h AI cache when available", async () => {
+test("v5RealWalk rejects invalid AI JSON and falls back to 24h AI cache when AI Enhancement is ON", async () => {
   const validAiReply = JSON.stringify({
     theme: "Cached Lantern Walk",
     intro: "A soft walk through town.",
@@ -194,16 +196,19 @@ test("v5RealWalk rejects invalid AI JSON and falls back to 24h AI cache when ava
     fetch: fetchFn,
     mockLeaflet: {}
   });
+  app.v5SetAiEnabled(true);
   app.setState({ lang: "en", minutes: 45, place: { lat: 30.3503, lon: 112.19, name: "Jingzhou" } });
 
   const first = await app.v5RealWalk();
   assert.equal(first.source, "ai");
+  assert.equal(first.aiState, "enhanced");
   assert.equal(first._cached, false);
   assert.equal(first.theme, "Cached Lantern Walk");
 
-  // Second run: shared proxy returns invalid JSON -> v5ParseAI throws -> 24h cache fallback activates
+  // Second run: custom endpoint returns invalid JSON -> v5ParseAI throws -> 24h cache fallback activates
   const second = await app.v5RealWalk();
   assert.equal(second.source, "ai");
+  assert.equal(second.aiState, "enhanced");
   assert.equal(second._cached, true);
   assert.equal(second._afterAiFail, true);
   assert.equal(second.theme, "Cached Lantern Walk");
