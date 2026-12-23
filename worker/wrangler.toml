@@ -1,0 +1,25 @@
+name = "city-blind-box-walk-ai-proxy"
+main = "index.js"
+compatibility_date = "2026-01-01"
+
+[vars]
+# OpenAI-compatible API base URL (without /chat/completions, or full URL)
+# Examples:
+#   DeepSeek:   "https://api.deepseek.com/v1"
+#   Zhipu GLM:  "https://open.bigmodel.cn/api/paas/v4"
+#   OpenAI:     "https://api.openai.com/v1"
+UPSTREAM_BASE_URL = "https://api.deepseek.com/v1"
+UPSTREAM_MODEL = "deepseek-chat"
+
+# Comma-separated allowed browser origins (no trailing slash).
+# Include your GitHub Pages origin plus local dev origins if needed.
+ALLOWED_ORIGINS = "https://123456azngz-dot.github.io,http://127.0.0.1:8765,http://localhost:8765"
+
+# Safety guards
+MAX_PROMPT_CHARS = "6000"
+UPSTREAM_TIMEOUT_MS = "20000"
+RATE_LIMIT_MAX = "12"
+RATE_LIMIT_WINDOW_MS = "60000"
+
+# Secret (NEVER put your API key in this file!):
+# Run: npx wrangler secret put UPSTREAM_API_KEY

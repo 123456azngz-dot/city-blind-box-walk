@@ -1,0 +1,249 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { loadApp, plain } from "./helpers/load-app.mjs";
+
+function makeFakeWikiAndOsmFetch(overrides = {}) {
+  const calls = [];
+  const wikiItems = [
+    { title: "East Gate Tower", lat: 30.3510, lon: 112.1910, dist: 150 },
+    { title: "Old Drum Pavilion", lat: 30.3520, lon: 112.1920, dist: 310 },
+    { title: "Lotus Lake Bridge", lat: 30.3530, lon: 112.1930, dist: 460 },
+    { title: "West Wall Park", lat: 30.3540, lon: 112.1940, dist: 620 },
+    { title: "South Courtyard", lat: 30.3550, lon: 112.1950, dist: 780 },
+    { title: "Bell Garden", lat: 30.3560, lon: 112.1960, dist: 940 }
+  ];
+
+  const fetchFn = async (url, opts) => {
+    const u = String(url);
+    calls.push({ url: u, method: (opts && opts.method) || "GET" });
+
+    if (overrides.handle) {
+      const custom = await overrides.handle(u, opts);
+      if (custom) return custom;
+    }
+
+    if (u.includes("wikipedia.org")) {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ query: { geosearch: wikiItems } })
+      };
+    }
+    if (u.includes("nominatim.openstreetmap.org")) {
+      return { ok: true, status: 200, json: async () => [] };
+    }
+    if (u.includes("/routed-foot/table/")) {
+      if (overrides.failTable) return { ok: false, status: 503, json: async () => ({}) };
+      // 7 points: origin + 6 wiki candidates
+      const n = 7;
+      const durations = Array.from({ length: n }, (_, i) =>
+        Array.from({ length: n }, (_, j) => Math.abs(i - j) * 180)
+      );
+      return { ok: true, status: 200, json: async () => ({ code: "Ok", durations, distances: durations }) };
+    }
+    if (u.includes("/routed-foot/route/")) {
+      if (overrides.failRoute) return { ok: false, status: 502, json: async () => ({}) };
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          code: "Ok",
+          routes: [{
+            distance: 1950,
+            duration: 1500,
+            geometry: {
+              coordinates: [
+                [112.1900, 30.3503],
+                [112.1910, 30.3510],
+                [112.1920, 30.3520],
+                [112.1930, 30.3530],
+                [112.1940, 30.3540],
+                [112.1950, 30.3550]
+              ]
+            },
+            legs: [
+              { distance: 250, duration: 200 },
+              { distance: 400, duration: 300 },
+              { distance: 420, duration: 320 },
+              { distance: 430, duration: 330 },
+              { distance: 450, duration: 350 }
+            ]
+          }]
+        })
+      };
+    }
+    return { ok: false, status: 503, text: async () => "unavailable", json: async () => ({}) };
+  };
+
+  return { fetchFn, calls };
+}
+
+test("v5CallAI tries BYOK -> shared proxy -> Pollinations in order and falls through on failure", async () => {
+  const attempted = [];
+  const { app } = loadApp({
+    sharedEndpoint: "https://proxy.example.workers.dev",
+    initialStorage: {
+      cbw_byok: { baseUrl: "https://byok.example.com/v1", model: "my-model", key: "sk-test" }
+    },
+    fetch: async (url) => {
+      const u = String(url);
+      attempted.push(u);
+      if (u.startsWith("https://byok.example.com")) {
+        return { ok: false, status: 401, text: async () => "invalid key" };
+      }
+      if (u.startsWith("https://proxy.example.workers.dev")) {
+        return {
+          ok: true,
+          status: 200,
+          text: async () => JSON.stringify({ text: "{\"ok\":true}", model: "deepseek-chat" })
+        };
+      }
+      return { ok: false, status: 500, text: async () => "should not reach pollinations" };
+    }
+  });
+
+  attempted.length = 0;
+  const res = await app.v5CallAI("test prompt");
+  assert.equal(res.provider, "shared");
+  assert.equal(res.model, "deepseek-chat");
+  assert.equal(attempted.length, 2);
+  assert.ok(attempted[0].startsWith("https://byok.example.com"));
+  assert.ok(attempted[1].startsWith("https://proxy.example.workers.dev"));
+  assert.equal(res.errs.length, 1);
+  assert.match(res.errs[0], /BYOK: HTTP 401/);
+});
+
+test("v5CallAI falls back from Pollinations POST to Pollinations GET when POST fails", async () => {
+  const seen = [];
+  const { app } = loadApp({
+    fetch: async (url, opts) => {
+      const u = String(url);
+      if (u.includes("open-meteo.com")) return { ok: false, status: 503, text: async () => "" };
+      seen.push({ url: u, method: (opts && opts.method) || "GET" });
+      if (opts && opts.method === "POST") {
+        return { ok: false, status: 429, text: async () => "rate limit" };
+      }
+      return { ok: true, status: 200, text: async () => "{\"ok\":true}" };
+    }
+  });
+
+  const res = await app.v5CallAI("hello world");
+  assert.equal(res.provider, "pollinations");
+  assert.equal(res.text, "{\"ok\":true}");
+  assert.equal(seen[0].method, "POST");
+  assert.equal(seen[seen.length - 1].method, "GET");
+  assert.ok(seen[seen.length - 1].url.startsWith("https://text.pollinations.ai/"));
+});
+
+test("v5RealWalk degrades cleanly to local mission engine when all AI providers fail", async () => {
+  const { fetchFn } = makeFakeWikiAndOsmFetch({
+    handle: async (u) => {
+      if (u.includes("pollinations.ai")) {
+        return { ok: false, status: 429, text: async () => "rate limited" };
+      }
+      return null;
+    }
+  });
+
+  const { app } = loadApp({ fetch: fetchFn, mockLeaflet: {} });
+  app.setState({ lang: "en", minutes: 45, place: { lat: 30.3503, lon: 112.19, name: "Jingzhou" } });
+
+  const walk = await app.v5RealWalk();
+  assert.equal(walk.mode, "real");
+  assert.equal(walk.source, "local");
+  assert.equal(walk.stops.length, 5);
+  assert.equal(walk._afterAiFail, true);
+  assert.match(walk._aiErr, /Pollinations/i);
+  assert.equal(walk.route.includesOrigin, true);
+  assert.equal(walk.route.legs.length, 5);
+  assert.deepEqual(plain(walk.origin), { lat: 30.3503, lon: 112.19, name: "Jingzhou" });
+});
+
+test("v5RealWalk rejects invalid AI JSON and falls back to 24h AI cache when available", async () => {
+  const validAiReply = JSON.stringify({
+    theme: "Cached Lantern Walk",
+    intro: "A soft walk through town.",
+    stops: ["c1", "c2", "c3", "c4", "c5"].map((id, i) => ({
+      id,
+      title: "Cached Stop " + (i + 1),
+      hint: "Look up",
+      task: "Pause at {place}.",
+      minutes: 6
+    }))
+  });
+
+  let callCount = 0;
+  const { fetchFn } = makeFakeWikiAndOsmFetch({
+    handle: async (u) => {
+      if (u.includes("proxy.example.workers.dev")) {
+        callCount++;
+        if (callCount === 1) {
+          return { ok: true, status: 200, text: async () => JSON.stringify({ text: validAiReply, model: "deepseek-chat" }) };
+        }
+        return { ok: true, status: 200, text: async () => JSON.stringify({ text: "NOT VALID JSON", model: "deepseek-chat" }) };
+      }
+      if (u.includes("pollinations.ai")) {
+        return { ok: false, status: 503, text: async () => "down" };
+      }
+      return null;
+    }
+  });
+
+  const { app } = loadApp({
+    sharedEndpoint: "https://proxy.example.workers.dev",
+    fetch: fetchFn,
+    mockLeaflet: {}
+  });
+  app.setState({ lang: "en", minutes: 45, place: { lat: 30.3503, lon: 112.19, name: "Jingzhou" } });
+
+  const first = await app.v5RealWalk();
+  assert.equal(first.source, "ai");
+  assert.equal(first._cached, false);
+  assert.equal(first.theme, "Cached Lantern Walk");
+
+  // Second run: shared proxy returns invalid JSON -> v5ParseAI throws -> 24h cache fallback activates
+  const second = await app.v5RealWalk();
+  assert.equal(second.source, "ai");
+  assert.equal(second._cached, true);
+  assert.equal(second._afterAiFail, true);
+  assert.equal(second.theme, "Cached Lantern Walk");
+});
+
+test("v5RealWalk degrades gracefully when OSRM table fails (uses Haversine nearest-neighbor from origin)", async () => {
+  const { fetchFn } = makeFakeWikiAndOsmFetch({
+    failTable: true,
+    handle: async (u) => {
+      if (u.includes("pollinations.ai")) return { ok: false, status: 429, text: async () => "429" };
+      return null;
+    }
+  });
+
+  const { app } = loadApp({ fetch: fetchFn, mockLeaflet: {} });
+  app.setState({ lang: "en", minutes: 45, place: { lat: 30.3503, lon: 112.19, name: "Jingzhou" } });
+
+  const walk = await app.v5RealWalk();
+  assert.equal(walk.mode, "real");
+  assert.equal(walk.source, "local");
+  assert.equal(walk.stops.length, 5);
+  assert.equal(walk.stops[0].place, "East Gate Tower", "nearest candidate to origin should be Stop 1");
+});
+
+test("v5RealWalk throws when OSRM route fails so caller can fall back to labelled illustrative walk", async () => {
+  const { fetchFn } = makeFakeWikiAndOsmFetch({
+    failRoute: true,
+    handle: async (u) => {
+      if (u.includes("pollinations.ai")) return { ok: false, status: 429, text: async () => "429" };
+      return null;
+    }
+  });
+
+  const { app } = loadApp({ fetch: fetchFn, mockLeaflet: {} });
+  app.setState({ lang: "en", minutes: 45, place: { lat: 30.3503, lon: 112.19, name: "Jingzhou" } });
+
+  await assert.rejects(() => app.v5RealWalk(), /route: HTTP 502/);
+
+  const offline = app.fallbackWalk();
+  assert.equal(offline.mode, "offline");
+  assert.equal(offline.source, "offline");
+  assert.equal(offline.stops.length, 5);
+});
