@@ -111,6 +111,19 @@ export function loadApp(options = {}) {
     clear() { storageMap.clear(); }
   };
 
+  const sessionMap = new Map();
+  if (options.initialSession) {
+    for (const [k, v] of Object.entries(options.initialSession)) {
+      sessionMap.set(k, typeof v === "string" ? v : JSON.stringify(v));
+    }
+  }
+  const sessionStorage = {
+    getItem(k) { return sessionMap.has(k) ? sessionMap.get(k) : null; },
+    setItem(k, v) { sessionMap.set(k, String(v)); },
+    removeItem(k) { sessionMap.delete(k); },
+    clear() { sessionMap.clear(); }
+  };
+
   const domCache = new Map();
   const getEl = (sel) => {
     if (!domCache.has(sel)) {
@@ -183,6 +196,7 @@ export function loadApp(options = {}) {
     navigator: { geolocation: null, vibrate: null },
     document,
     localStorage,
+    sessionStorage,
     fetch: fetchImpl
   };
   sandbox.window = sandbox;
@@ -215,6 +229,10 @@ export function loadApp(options = {}) {
   store,
   V5_SYSTEM,
   v5GetSharedEndpoint,
+  v5IsAllowedByokUrl,
+  v5GetByok,
+  v5SetByok,
+  v5ClearByok,
   v5Haversine,
   v5AdminName,
   v5MergeCandidates,
@@ -250,6 +268,7 @@ export function loadApp(options = {}) {
     sandbox,
     domCache,
     localStorage,
+    sessionStorage,
     setFetch(fn) { sandbox.fetch = fn; }
   };
 }
